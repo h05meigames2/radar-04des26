@@ -12,18 +12,18 @@ Entry for the [make.fun bounty "Undervisited Radar: Rank the Next Roblox Breakou
 
 ## How it works
 
-A two-stage forecaster, fitted on the 12 public practice snapshots (leave-one-case-out validated: 10/12 practice cases pass the 0.4 bar, dev total 7.83/12; the shipped model, trained on all 12, scores 8.44 in-sample with 11/13 cases passing including the worked example at 1.0):
+A regression forecaster with week-aware list lengths, fitted on the 12 public practice snapshots (leave-one-case-out validated: 12/12 practice cases pass the 0.4 bar, dev total 8.72/12; the shipped model, trained on all 12, scores 8.78 on practice with the worked example at 1.0):
 
-1. **Candidate pool.** Games whose recent daily level sits in the band where breakouts actually happen (mean of the last 3 days between 100 and 1,500 visits/day, with a steady, non-spiky 7-day log slope), plus brand-new launches (4 or fewer non-zero days). In practice, games already at 1,500+ visits/day never broke out, and flat games or one-day spikes that fade almost never do.
-2. **Logistic scoring.** Every pool game is scored on recent level, 7-day log growth, new-launch flags, favourite share, session length, recent level vs the daily visits still needed to reach 100,000, spike ratio, age, 14-day growth, last-week/first-week ratio, smoothness of the last 7 days (breakouts grow smoothly; noisy games do not), share of up days, acceleration, and launch-specific terms (a single-day launch at 700–1,500 visits on day one broke out 45% of the time in practice). For new launches, growth and smoothness are computed over the non-zero days only.
-3. **Week type.** The platform drift of established games (25,000+ visits) separates weeks where nothing broke out (drift clearly negative) from the rest. In a no-breakout week the answer is the empty list — the only passing answer there.
-4. **List length.** The number of pool games with model probability above 0.7 tracks how many breakouts a week holds, so the list is that count clamped to 3–10: fewer picks in quiet weeks, a full 10 in viral ones (extra wrong picks dilute the DCG score).
+1. **Level and growth.** Per game, a log-linear fit over its non-zero daily counts estimates its current daily level and daily growth multiplier. Growth is shrunk toward 1 by history length (short histories are noisy) and capped tighter the shorter the history, so a brand-new launch cannot claim explosive growth from two or three rising days. One-day spikes are winsorised out of the level via the median.
+2. **Lower-confidence-bound scoring.** A linear model predicts log(30-day visits) from level, growth, need, favourite share, session length, age, history length, spike ratio and growth interactions. The score discounts that prediction by the residual spread of games with the same history length, divides by the visits still needed to reach 100,000, and adds a growth bonus — so short-history games are only picked when their evidence is strong.
+3. **Week type.** The platform's own drift separates the week kinds: the median last-7-days / first-7-days daily-visits ratio over eligible games is below 0.95 in no-breakout weeks, 0.95–1.02 in quiet weeks, 1.02–1.20 in normal weeks and above 1.20 in viral weeks. In a no-breakout week the answer is the empty list — the only passing answer there.
+4. **List length.** The list is 2 in quiet weeks, 5 in normal weeks and 10 in viral weeks. The DCG denominator is max(list length, breakout count), so in a quiet week (2–4 breakouts) a third pick that is not a breakout can only hurt; a short list with the surest grower first is what clears the bar.
 
 ## Run
 
 ```sh
-python3 main.py            # reads $MAKEFUN_INPUT_DIR/*.in, writes $MAKEFUN_OUTPUT_DIR/*.out
-python3 main.py input.json # single file: input path as argv[1], output path as argv[2]
+python3 main.py                  # reads /input/*.in, writes /output/*.out
+python3 main.py in.json out.json # single case: input path, output path
 ```
 
 ## License
